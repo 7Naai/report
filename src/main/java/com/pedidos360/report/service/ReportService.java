@@ -1,5 +1,7 @@
 package com.pedidos360.report.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pedidos360.report.dto.ActiveStatusResponse;
 import com.pedidos360.report.dto.LeadTimeResponse;
 import com.pedidos360.report.dto.SalesByHourResponse;
@@ -14,7 +16,6 @@ import com.pedidos360.report.repository.OrderRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
-import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -24,13 +25,18 @@ public class ReportService {
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final AuditEventRepository auditEventRepository;
+    private final ObjectMapper objectMapper;
 
-    public ReportService(OrderRepository orderRepository,
-                         OrderItemRepository orderItemRepository,
-                         AuditEventRepository auditEventRepository) {
+    public ReportService(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            AuditEventRepository auditEventRepository,
+            ObjectMapper objectMapper) {
+
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.auditEventRepository = auditEventRepository;
+        this.objectMapper = objectMapper;
     }
 
     public List<SalesByHourResponse> getSalesByHour() {
@@ -56,27 +62,26 @@ public class ReportService {
                 .sorted(Map.Entry.comparingByKey())
                 .map(entry -> {
 
-                        double totalSales = entry.getValue()
-                                .stream()
-                                .mapToDouble(this::getOrderTotalFromEvent)
-                                .sum();
+                    double totalSales = entry.getValue()
+                            .stream()
+                            .mapToDouble(this::getOrderTotalFromEvent)
+                            .sum();
 
-                        long totalOrders = entry.getValue()
-                                .stream()
-                                .map(AuditEvent::getOrderId)
-                                .filter(Objects::nonNull)
-                                .distinct()
-                                .count();
+                    long totalOrders = entry.getValue()
+                            .stream()
+                            .map(AuditEvent::getOrderId)
+                            .filter(Objects::nonNull)
+                            .distinct()
+                            .count();
 
-                        return new SalesByHourResponse(
-                                entry.getKey(),
-                                totalSales,
-                                totalOrders
-                        );
+                    return new SalesByHourResponse(
+                            entry.getKey(),
+                            totalSales,
+                            totalOrders
+                    );
                 })
                 .toList();
-        }
-
+    }
 
     public List<LeadTimeResponse> getLeadTime() {
 
@@ -95,31 +100,31 @@ public class ReportService {
         for (Map.Entry<String, List<AuditEvent>> entry :
                 eventsByOrder.entrySet()) {
 
-                Optional<AuditEvent> created =
-                        entry.getValue()
-                                .stream()
-                                .filter(event -> event.getTimestamp() != null)
-                                .filter(event ->
-                                        "ORDER_CREATED".equalsIgnoreCase(event.getEventType())
-                                                || isStatus(event, "CREADO")
-                                )
-                                .min(Comparator.comparing(
-                                        AuditEvent::getTimestamp
-                                ));
+            Optional<AuditEvent> created =
+                    entry.getValue()
+                            .stream()
+                            .filter(event -> event.getTimestamp() != null)
+                            .filter(event ->
+                                    "ORDER_CREATED".equalsIgnoreCase(event.getEventType())
+                                            || isStatus(event, "CREADO")
+                            )
+                            .min(Comparator.comparing(
+                                    AuditEvent::getTimestamp
+                            ));
 
-                Optional<AuditEvent> delivered =
-                        entry.getValue()
-                                .stream()
-                                .filter(event -> event.getTimestamp() != null)
-                                .filter(event ->
-                                        "ORDER_DELIVERED".equalsIgnoreCase(event.getEventType())
-                                                || isStatus(event, "ENTREGADO")
-                                )
-                                .max(Comparator.comparing(
-                                        AuditEvent::getTimestamp
-                                ));
+            Optional<AuditEvent> delivered =
+                    entry.getValue()
+                            .stream()
+                            .filter(event -> event.getTimestamp() != null)
+                            .filter(event ->
+                                    "ORDER_DELIVERED".equalsIgnoreCase(event.getEventType())
+                                            || isStatus(event, "ENTREGADO")
+                            )
+                            .max(Comparator.comparing(
+                                    AuditEvent::getTimestamp
+                            ));
 
-                if (created.isPresent() && delivered.isPresent()) {
+            if (created.isPresent() && delivered.isPresent()) {
 
                 long minutes = Duration.between(
                         created.get().getTimestamp(),
@@ -132,11 +137,11 @@ public class ReportService {
                                 minutes
                         )
                 );
-                }
+            }
         }
 
         return results;
-        }
+    }
 
     public List<ActiveStatusResponse> getActiveStatuses() {
 
@@ -170,102 +175,96 @@ public class ReportService {
 
     public List<TopProductsResponse> getTopProducts() {
 
-                List<OrderItem> items =
-                        orderItemRepository.findAll();
+        List<OrderItem> items =
+                orderItemRepository.findAll();
 
-                Map<String, List<OrderItem>> grouped =
-                        items.stream()
-                                .collect(Collectors.groupingBy(
-                                        item -> item.getProductId() != null
-                                                ? item.getProductId()
-                                                : "SIN-ID"
-                                ));
+        Map<String, List<OrderItem>> grouped =
+                items.stream()
+                        .collect(Collectors.groupingBy(
+                                item -> item.getProductId() != null
+                                        ? item.getProductId()
+                                        : "SIN-ID"
+                        ));
 
-                return grouped.values()
-                        .stream()
-                        .map(productItems -> {
+        return grouped.values()
+                .stream()
+                .map(productItems -> {
 
-                        OrderItem first = productItems.get(0);
+                    OrderItem first = productItems.get(0);
 
-                        long quantity = productItems.stream()
-                                .mapToLong(item ->
-                                        item.getQuantity() != null
-                                                ? item.getQuantity()
-                                                : 0
-                                )
-                                .sum();
+                    long quantity = productItems.stream()
+                            .mapToLong(item ->
+                                    item.getQuantity() != null
+                                            ? item.getQuantity()
+                                            : 0
+                            )
+                            .sum();
 
-                        double totalSales = productItems.stream()
-                                .mapToDouble(item -> {
+                    double totalSales = productItems.stream()
+                            .mapToDouble(item -> {
 
-                                        double price = item.getUnitPrice() != null
-                                                ? item.getUnitPrice()
-                                                : 0.0;
+                                double price = item.getUnitPrice() != null
+                                        ? item.getUnitPrice()
+                                        : 0.0;
 
-                                        int quantityItem = item.getQuantity() != null
-                                                ? item.getQuantity()
-                                                : 0;
+                                int quantityItem = item.getQuantity() != null
+                                        ? item.getQuantity()
+                                        : 0;
 
-                                        return price * quantityItem;
-                                })
-                                .sum();
+                                return price * quantityItem;
+                            })
+                            .sum();
 
-                        return new TopProductsResponse(
-                                first.getProductId(),
-                                first.getProductName(),
-                                quantity,
-                                totalSales
-                        );
-                        })
-                        .sorted(Comparator.comparing(
-                                TopProductsResponse::getQuantitySold
-                        ).reversed())
-                        .toList();
-        }
-        private boolean isStatus(AuditEvent event, String status) {
+                    return new TopProductsResponse(
+                            first.getProductId(),
+                            first.getProductName(),
+                            quantity,
+                            totalSales
+                    );
+                })
+                .sorted(Comparator.comparing(
+                        TopProductsResponse::getQuantitySold
+                ).reversed())
+                .toList();
+    }
 
-        if (event.getDetails() == null) {
-                return false;
-        }
-
-        return event.getDetails().contains("\"status\":\"" + status + "\"");
-        }
-
-
-        private double getOrderTotalFromEvent(AuditEvent event) {
+    private boolean isStatus(AuditEvent event, String status) {
 
         if (event.getDetails() == null) {
-                return 0.0;
+            return false;
         }
 
         try {
-                String details = event.getDetails();
 
-                String search = "\"totalAmount\":";
-                int start = details.indexOf(search);
+            JsonNode json = objectMapper.readTree(
+                    event.getDetails()
+            );
 
-                if (start == -1) {
-                return 0.0;
-                }
-
-                start += search.length();
-
-                int end = details.indexOf(",", start);
-
-                if (end == -1) {
-                end = details.indexOf("}", start);
-                }
-
-                if (end == -1) {
-                return 0.0;
-                }
-
-                String value = details.substring(start, end).trim();
-
-                return Double.parseDouble(value);
+            return status.equalsIgnoreCase(
+                    json.path("status").asText()
+            );
 
         } catch (Exception e) {
-                return 0.0;
+            return false;
         }
+    }
+
+    private double getOrderTotalFromEvent(AuditEvent event) {
+
+        if (event.getDetails() == null) {
+            return 0.0;
         }
+
+        try {
+
+            JsonNode json = objectMapper.readTree(
+                    event.getDetails()
+            );
+
+            return json.path("totalAmount").asDouble(0.0);
+
+        } catch (Exception e) {
+            return 0.0;
+        }
+    }
 }

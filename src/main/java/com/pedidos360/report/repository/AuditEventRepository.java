@@ -16,4 +16,6 @@ public interface AuditEventRepository extends JpaRepository<AuditEvent, Long> {
             LocalDateTime from,
             LocalDateTime to
     );
+    boolean existsByEventId(String eventId);
 }
+
